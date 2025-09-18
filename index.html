@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cubo OLAP - Análisis de Ventas</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 1400px; margin: 0 auto; background: rgba(255, 255, 255, 0.95); border-radius: 20px; padding: 30px; box-shadow: 0 20px 40px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #2c3e50; margin-bottom: 30px; font-size: 2.5em; background: linear-gradient(45deg, #667eea, #764ba2); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; padding: 20px; background: rgba(102, 126, 234, 0.1); border-radius: 15px; }
+        .control-group { display: flex; flex-direction: column; }
+        label { font-weight: 600; color: #2c3e50; margin-bottom: 8px; font-size: 14px; }
+        select, button { padding: 12px; border: 2px solid #e0e6ed; border-radius: 10px; font-size: 14px; transition: all 0.3s ease; }
+        select:focus { outline: none; border-color: #667eea; box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1); }
+        button { background: linear-gradient(45deg, #667eea, #764ba2); color: white; border: none; cursor: pointer; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+        button:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(102, 126, 234, 0.3); }
+        .dimensions { background: rgba(118, 75, 162, 0.1); padding: 20px; border-radius: 15px; margin-bottom: 30px; }
+        .dimensions h3 { color: #2c3e50; margin-bottom: 15px; font-size: 1.3em; }
+        .dimension-list { display: flex; flex-wrap: wrap; gap: 10px; }
+        .dimension { background: white; padding: 10px 20px; border-radius: 25px; border: 2px solid #667eea; color: #667eea; font-weight: 600; box-shadow: 0 4px 15px rgba(102, 126, 234, 0.2); }
+        .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 30px; margin-bottom: 30px; }
+        .chart-container { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); transition: transform 0.3s ease; }
+        .chart-container:hover { transform: translateY(-5px); }
+        .chart-title { font-size: 1.2em; font-weight: 600; color: #2c3e50; margin-bottom: 20px; text-align: center; }
+        .table-container { background: white; border-radius: 15px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: linear-gradient(45deg, #667eea, #764ba2); color: white; padding: 15px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+        td { padding: 12px 15px; border-bottom: 1px solid #e0e6ed; transition: background-color 0.3s ease; }
+        tr:hover td { background-color: rgba(102, 126, 234, 0.05); }
+        .metric { font-weight: 600; color: #667eea; }
+        .summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 25px; border-radius: 15px; text-align: center; box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3); }
+        .card h3 { font-size: 2em; margin-bottom: 10px; }
+        .card p { font-size: 0.9em; opacity: 0.9; text-transform: uppercase; letter-spacing: 1px; }
+        @media (max-width: 768px) { .container { padding: 20px; margin: 10px; } .charts { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 Cubo OLAP - Análisis de Ventas</h1>
+        
+        <div class="dimensions">
+            <h3>🎯 Dimensiones del Cubo</h3>
+            <div class="dimension-list">
+                <div class="dimension">📅 Tiempo (Año, Trimestre, Mes)</div>
+                <div class="dimension">🛍️ Producto (Categoría, Subcategoría)</div>
+                <div class="dimension">🌍 Región (País, Ciudad)</div>
+                <div class="dimension">👥 Cliente (Segmento, Tipo)</div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label for="yearFilter">Año:</label>
+                <select id="yearFilter">
+                    <option value="all">Todos los años</option>
+                    <option value="2023">2023</option>
+                    <option value="2024">2024</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label for="categoryFilter">Categoría:</label>
+                <select id="categoryFilter">
+                    <option value="all">Todas las categorías</option>
+                    <option value="Laptops">Laptops</option>
+                    <option value="Smartphones">Smartphones</option>
+                    <option value="Tablets">Tablets</option>
+                    <option value="Accesorios">Accesorios</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label for="regionFilter">Región:</label>
+                <select id="regionFilter">
+                    <option value="all">Todas las regiones</option>
+                    <option value="Norte">Norte</option>
+                    <option value="Sur">Sur</option>
+                    <option value="Centro">Centro</option>
+                    <option value="Este">Este</option>
+                    <option value="Oeste">Oeste</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label for="updateBtn">Análisis:</label>
+                <button id="updateBtn" onclick="updateAnalysis()">🔍 Actualizar Análisis</button>
+            </div>
+        </div>
+        
+        <div class="summary-cards" id="summaryCards"></div>
+        
+        <div class="charts">
+            <div class="chart-container">
+                <div class="chart-title">Ventas por Mes</div>
+                <canvas id="timeChart"></canvas>
+            </div>
+            
+            <div class="chart-container">
+                <div class="chart-title">Ventas por Categoría</div>
+                <canvas id="categoryChart"></canvas>
+            </div>
+            
+            <div class="chart-container">
+                <div class="chart-title">Ventas por Región</div>
+                <canvas id="regionChart"></canvas>
+            </div>
+            
+            <div class="chart-container">
+                <div class="chart-title">Tendencia de Rentabilidad</div>
+                <canvas id="profitabilityChart"></canvas>
+            </div>
+        </div>
+        
+        <div class="table-container">
+            <table id="detailTable">
+                <thead>
+                    <tr>
+                        <th>Período</th>
+                        <th>Categoría</th>
+                        <th>Región</th>
+                        <th>Ventas ($)</th>
+                        <th>Unidades</th>
+                        <th>Ganancia ($)</th>
+                        <th>Margen (%)</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const salesData = [
+            { year: 2023, month: 1, quarter: 1, category: 'Laptops', region: 'Norte', sales: 125000, units: 50, cost: 87500 },
+            { year: 2023, month: 1, quarter: 1, category: 'Smartphones', region: 'Sur', sales: 89000, units: 80, cost: 62300 },
+            { year: 2023, month: 1, quarter: 1, category: 'Tablets', region: 'Centro', sales: 45000, units: 30, cost: 31500 },
+            { year: 2023, month: 2, quarter: 1, category: 'Laptops', region: 'Este', sales: 98000, units: 40, cost: 68600 },
+            { year: 2023, month: 2, quarter: 1, category: 'Accesorios', region: 'Oeste', sales: 23000, units: 150, cost: 11500 },
+            { year: 2023, month: 3, quarter: 1, category: 'Smartphones', region: 'Norte', sales: 134000, units: 120, cost: 93800 },
+            { year: 2023, month: 4, quarter: 2, category: 'Laptops', region: 'Sur', sales: 156000, units: 65, cost: 109200 },
+            { year: 2023, month: 4, quarter: 2, category: 'Tablets', region: 'Centro', sales: 67000, units: 45, cost: 46900 },
+            { year: 2023, month: 5, quarter: 2, category: 'Smartphones', region: 'Este', sales: 112000, units: 95, cost: 78400 },
+            { year: 2023, month: 6, quarter: 2, category: 'Accesorios', region: 'Oeste', sales: 34000, units: 200, cost: 17000 },
+            { year: 2023, month: 7, quarter: 3, category: 'Laptops', region: 'Norte', sales: 189000, units: 75, cost: 132300 },
+            { year: 2023, month: 8, quarter: 3, category: 'Smartphones', region: 'Sur', sales: 145000, units: 130, cost: 101500 },
+            { year: 2023, month: 9, quarter: 3, category: 'Tablets', region: 'Centro', sales: 78000, units: 52, cost: 54600 },
+            { year: 2023, month: 10, quarter: 4, category: 'Laptops', region: 'Este', sales: 203000, units: 85, cost: 142100 },
+            { year: 2023, month: 11, quarter: 4, category: 'Smartphones', region: 'Oeste', sales: 167000, units: 145, cost: 116900 },
+            { year: 2023, month: 12, quarter: 4, category: 'Accesorios', region: 'Norte', sales: 56000, units: 280, cost: 28000 },
+            { year: 2024, month: 1, quarter: 1, category: 'Laptops', region: 'Sur', sales: 178000, units: 70, cost: 124600 },
+            { year: 2024, month: 1, quarter: 1, category: 'Smartphones', region: 'Centro', sales: 134000, units: 115, cost: 93800 },
+            { year: 2024, month: 2, quarter: 1, category: 'Tablets', region: 'Este', sales: 89000, units: 60, cost: 62300 },
+            { year: 2024, month: 2, quarter: 1, category: 'Accesorios', region: 'Oeste', sales: 45000, units: 225, cost: 22500 },
+            { year: 2024, month: 3, quarter: 1, category: 'Laptops', region: 'Norte', sales: 198000, units: 80, cost: 138600 },
+            { year: 2024, month: 4, quarter: 2, category: 'Smartphones', region: 'Sur', sales: 156000, units: 135, cost: 109200 },
+            { year: 2024, month: 5, quarter: 2, category: 'Tablets', region: 'Centro', sales: 98000, units: 65, cost: 68600 },
+            { year: 2024, month: 6, quarter: 2, category: 'Accesorios', region: 'Este', sales: 67000, units: 335, cost: 33500 },
+            { year: 2024, month: 7, quarter: 3, category: 'Laptops', region: 'Oeste', sales: 223000, units: 90, cost: 156100 },
+            { year: 2024, month: 8, quarter: 3, category: 'Smartphones', region: 'Norte', sales: 189000, units: 165, cost: 132300 },
+            { year: 2024, month: 9, quarter: 3, category: 'Tablets', region: 'Sur', sales: 112000, units: 75, cost: 78400 }
+        ];
+
+        let charts = {};
+
+        function filterData() {
+            const yearFilter = document.getElementById('yearFilter').value;
+            const categoryFilter = document.getElementById('categoryFilter').value;
+            const regionFilter = document.getElementById('regionFilter').value;
+
+            return salesData.filter(item => {
+                return (yearFilter === 'all' || item.year == yearFilter) &&
+                       (categoryFilter === 'all' || item.category === categoryFilter) &&
+                       (regionFilter === 'all' || item.region === regionFilter);
+            });
+        }
+
+        function updateSummaryCards(data) {
+            const totalSales = data.reduce((sum, item) => sum + item.sales, 0);
+            const totalUnits = data.reduce((sum, item) => sum + item.units, 0);
+            const totalProfit = data.reduce((sum, item) => sum + (item.sales - item.cost), 0);
+            const avgMargin = totalSales > 0 ? ((totalProfit / totalSales) * 100).toFixed(1) : 0;
+
+            const summaryHTML = `
+                <div class="card">
+                    <h3>$${totalSales.toLocaleString()}</h3>
+                    <p>Ventas Totales</p>
+                </div>
+                <div class="card">
+                    <h3>${totalUnits.toLocaleString()}</h3>
+                    <p>Unidades Vendidas</p>
+                </div>
+                <div class="card">
+                    <h3>$${totalProfit.toLocaleString()}</h3>
+                    <p>Ganancia Total</p>
+                </div>
+                <div class="card">
+                    <h3>${avgMargin}%</h3>
+                    <p>Margen Promedio</p>
+                </div>
+            `;
+
+            document.getElementById('summaryCards').innerHTML = summaryHTML;
+        }
+
+        function createTimeChart(data) {
+            const ctx = document.getElementById('timeChart').getContext('2d');
+            
+            if (charts.timeChart) {
+                charts.timeChart.destroy();
+            }
+
+            const monthlyData = {};
+            data.forEach(item => {
+                const key = `${item.year}-${item.month.toString().padStart(2, '0')}`;
+                monthlyData[key] = (monthlyData[key] || 0) + item.sales;
+            });
+
+            const sortedKeys = Object.keys(monthlyData).sort();
+            const labels = sortedKeys.map(key => {
+                const [year, month] = key.split('-');
+                return `${month}/${year}`;
+            });
+            const values = sortedKeys.map(key => monthlyData[key]);
+
+            charts.timeChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Ventas Mensuales',
+                        data: values,
+                        borderColor: 'rgb(102, 126, 234)',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { callback: function(value) { return '$' + value.toLocaleString(); } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createCategoryChart(data) {
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+            
+            if (charts.categoryChart) {
+                charts.categoryChart.destroy();
+            }
+
+            const categoryData = {};
+            data.forEach(item => {
+                categoryData[item.category] = (categoryData[item.category] || 0) + item.sales;
+            });
+
+            const labels = Object.keys(categoryData);
+            const values = Object.values(categoryData);
+
+            charts.categoryChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: [
+                            'rgba(102, 126, 234, 0.8)',
+                            'rgba(118, 75, 162, 0.8)',
+                            'rgba(255, 99, 132, 0.8)',
+                            'rgba(255, 205, 86, 0.8)'
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+        }
+
+        function createRegionChart(data) {
+            const ctx = document.getElementById('regionChart').getContext('2d');
+            
+            if (charts.regionChart) {
+                charts.regionChart.destroy();
+            }
+
+            const regionData = {};
+            data.forEach(item => {
+                regionData[item.region] = (regionData[item.region] || 0) + item.sales;
+            });
+
+            const labels = Object.keys(regionData);
+            const values = Object.values(regionData);
+
+            charts.regionChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Ventas por Región',
+                        data: values,
+                        backgroundColor: 'rgba(118, 75, 162, 0.8)'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { callback: function(value) { return '$' + value.toLocaleString(); } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createProfitabilityChart(data) {
+            const ctx = document.getElementById('profitabilityChart').getContext('2d');
+            
+            if (charts.profitabilityChart) {
+                charts.profitabilityChart.destroy();
+            }
+
+            const monthlyProfit = {};
+            data.forEach(item => {
+                const key = `${item.year}-${item.month.toString().padStart(2, '0')}`;
+                const profit = item.sales - item.cost;
+                
+                if (!monthlyProfit[key]) {
+                    monthlyProfit[key] = { profit: 0, sales: 0 };
+                }
+                monthlyProfit[key].profit += profit;
+                monthlyProfit[key].sales += item.sales;
+            });
+
+            const sortedKeys = Object.keys(monthlyProfit).sort();
+            const labels = sortedKeys.map(key => {
+                const [year, month] = key.split('-');
+                return `${month}/${year}`;
+            });
+            const margins = sortedKeys.map(key => {
+                const data = monthlyProfit[key];
+                return (data.profit / data.sales) * 100;
+            });
+
+            charts.profitabilityChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Margen (%)',
+                        data: margins,
+                        backgroundColor: 'rgba(255, 99, 132, 0.8)'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { callback: function(value) { return value.toFixed(1) + '%'; } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateTable(data) {
+            const tbody = document.getElementById('tableBody');
+            let html = '';
+
+            const summaryData = {};
+            data.forEach(item => {
+                const key = `${item.year}-Q${item.quarter}-${item.category}-${item.region}`;
+                if (!summaryData[key]) {
+                    summaryData[key] = {
+                        period: `${item.year} Q${item.quarter}`,
+                        category: item.category,
+                        region: item.region,
+                        sales: 0, units: 0, cost: 0
+                    };
+                }
+                summaryData[key].sales += item.sales;
+                summaryData[key].units += item.units;
+                summaryData[key].cost += item.cost;
+            });
+
+            Object.values(summaryData).forEach(item => {
+                const profit = item.sales - item.cost;
+                const margin = ((profit / item.sales) * 100).toFixed(1);
+                
+                html += `
+                    <tr>
+                        <td>${item.period}</td>
+                        <td>${item.category}</td>
+                        <td>${item.region}</td>
+                        <td class="metric">$${item.sales.toLocaleString()}</td>
+                        <td>${item.units}</td>
+                        <td class="metric">$${profit.toLocaleString()}</td>
+                        <td>${margin}%</td>
+                    </tr>
+                `;
+            });
+
+            tbody.innerHTML = html;
+        }
+
+        function updateAnalysis() {
+            const filteredData = filterData();
+            updateSummaryCards(filteredData);
+            createTimeChart(filteredData);
+            createCategoryChart(filteredData);
+            createRegionChart(filteredData);
+            createProfitabilityChart(filteredData);
+            updateTable(filteredData);
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            updateAnalysis();
+        });
+
+        document.getElementById('yearFilter').addEventListener('change', updateAnalysis);
+        document.getElementById('categoryFilter').addEventListener('change', updateAnalysis);
+        document.getElementById('regionFilter').addEventListener('change', updateAnalysis);
+    </script>
+</body>
+</html>
